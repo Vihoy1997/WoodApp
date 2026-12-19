@@ -1,6 +1,6 @@
 ---
 name: git-add-commit-push
-description: Stage all repository changes, write a commit description from the repository status and diff, and push the current branch. Activate this skill whenever the user says "push that shit" or asks for a fast Git add/commit/push workflow.
+description: Stage all repository changes, write a commit description from the repository status and diff, and push the current branch. Activate this skill whenever the user says "push that shit", "pts", or asks for a fast Git add/commit/push workflow.
 ---
 
 # Git add, commit, and push

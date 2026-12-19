@@ -10,6 +10,9 @@ to purchase.
 - Switch all dimensions between metric centimetres and imperial inches
 - Choose a board/box, panel/sheet, cylinder, or sphere and add it from the
   material/stock panel
+- Use Place, Move, Rotate, and Join modes in the 3D view
+- Manipulate selected pieces with visible 3D translation and rotation handles
+- Join pieces with On top, Flush, Center, or Align edge relations
 - Select and drag furniture parts in the 3D scene
 - Snap dragged pieces to nearby piece centers and edges
 - Align a selected piece to the nearest piece or place it on top of one
@@ -56,8 +59,8 @@ the 3D library. Project data is stored only in the current browser.
 
 ## Purchase calculation
 
-All dimensions are entered in centimetres. Each part can use one of three
-purchase bases:
+The interface can display centimetres or inches. Stored dimensions use
+centimetres internally. Each part can use one of three purchase bases:
 
 - **Length** - adds the part length multiplied by its quantity
 - **Area** - adds length × width × quantity

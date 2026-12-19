@@ -119,6 +119,33 @@
       font-size: .78rem;
       pointer-events: none;
     }
+    .mode-toolbar {
+      position: absolute;
+      top: 1rem;
+      left: 1rem;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+      padding: .45rem;
+      border-radius: 10px;
+      background: rgba(247, 248, 245, .94);
+      box-shadow: var(--shadow);
+    }
+    .mode-toolbar button {
+      padding: .45rem .65rem;
+      color: var(--ink);
+      background: #dde5e1;
+    }
+    .mode-toolbar button.active {
+      color: white;
+      background: var(--accent);
+    }
+    .mode-toolbar select {
+      width: auto;
+      padding: .42rem;
+    }
+    .mode-toolbar .hidden { display: none; }
     .shortcut-list {
       display: flex;
       flex-wrap: wrap;
@@ -316,6 +343,18 @@
 
     <main class="viewport" id="viewport">
       <canvas id="three" aria-label="Interactive 3D furniture preview"></canvas>
+      <div class="mode-toolbar" id="modeToolbar" aria-label="3D manipulation modes">
+        <button type="button" data-mode="place">Place</button>
+        <button type="button" data-mode="move" class="active">Move</button>
+        <button type="button" data-mode="rotate">Rotate</button>
+        <button type="button" data-mode="join">Join</button>
+        <select id="joinRelation" class="hidden" aria-label="Join relation">
+          <option value="on-top">On top</option>
+          <option value="flush">Flush</option>
+          <option value="center">Center</option>
+          <option value="align-edge">Align edge</option>
+        </select>
+      </div>
       <div class="viewport-hint">
         Drag objects to move them. Scroll to zoom. Right-drag to pan.
         <div class="shortcut-list">
@@ -370,6 +409,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
     const STORAGE_KEY = 'woodlab-furniture-builder-v1';
     const $ = id => document.getElementById(id);
@@ -862,8 +902,10 @@
       return escapeHtml(value).replace(/`/g, '&#96;');
     }
 
-    let scene, camera, renderer, controls, raycaster, pointer, dragPlane, dragState, lineStart;
+    let scene, camera, renderer, controls, transformControls, raycaster, pointer, dragPlane, dragState, lineStart;
     let snapEnabled = true;
+    let interactionMode = 'move';
+    let joinRelation = 'on-top';
     let linePreview;
     const objects = new Map();
 
@@ -880,6 +922,13 @@
       controls.enableDamping = true;
       controls.target.set(0, 40, 0);
       controls.maxPolarAngle = Math.PI / 2.02;
+      transformControls = new TransformControls(camera, canvas);
+      transformControls.setSpace('world');
+      transformControls.addEventListener('dragging-changed', event => {
+        controls.enabled = !event.value;
+      });
+      transformControls.addEventListener('objectChange', syncSelectedFromTransform);
+      scene.add(transformControls);
       raycaster = new THREE.Raycaster();
       pointer = new THREE.Vector2();
       dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -925,6 +974,7 @@
     }
 
     function renderScene() {
+      transformControls?.detach();
       objects.forEach(({ group }) => scene.remove(group));
       objects.clear();
       state.parts.forEach(part => {
@@ -962,6 +1012,37 @@
         scene.add(group);
         objects.set(part.id, { group, mesh });
       });
+      attachTransformControls();
+    }
+
+    function attachTransformControls() {
+      if (!transformControls) return;
+      const part = selectedPart();
+      const object = part && objects.get(part.id);
+      if (!object || !['move', 'rotate'].includes(interactionMode)) {
+        transformControls.detach();
+        return;
+      }
+      transformControls.setMode(interactionMode === 'rotate' ? 'rotate' : 'translate');
+      transformControls.attach(object.group);
+    }
+
+    function syncSelectedFromTransform() {
+      const part = selectedPart();
+      const object = part && objects.get(part.id);
+      if (!part || !object) return;
+      part.position.x = object.group.position.x;
+      part.position.y = object.group.position.y - partBaseHeight(part);
+      part.position.z = object.group.position.z;
+      part.rotationX = object.group.rotation.x;
+      part.rotationY = object.group.rotation.y;
+      part.rotationZ = object.group.rotation.z;
+      ['x', 'y', 'z'].forEach(axis => {
+        const input = $(`pos${axis.toUpperCase()}`);
+        if (input) input.value = formatInput(displayLength(part.position[axis]));
+      });
+      renderPartList();
+      renderPurchaseSummary();
     }
 
     function partBaseHeight(part) {
@@ -1042,7 +1123,28 @@
         return;
       }
       if (event.button !== 0) return;
+      if (transformControls?.dragging) return;
       const hit = hitObject(event);
+      if (interactionMode === 'place') {
+        if (hit) {
+          selectedId = hit.object.userData.partId;
+          renderAll();
+          return;
+        }
+        const point = groundPoint(event);
+        if (point) addPart($('partType').value, { x: point.x, y: 0, z: point.z });
+        return;
+      }
+      if (interactionMode === 'join') {
+        if (!hit) return;
+        const targetId = hit.object.userData.partId;
+        if (targetId === selectedId) {
+          showStatus('Choose a different piece to join.');
+          return;
+        }
+        applyJoinRelation(selectedPart(), state.parts.find(part => part.id === targetId), joinRelation);
+        return;
+      }
       if (!hit) return;
       const partId = hit.object.userData.partId;
       selectedId = partId;
@@ -1051,7 +1153,11 @@
       raycaster.ray.intersectPlane(dragPlane, point);
       dragState = {
         partId,
-        mode: event.shiftKey ? 'rotate' : event.altKey ? 'height' : 'move',
+        mode: event.shiftKey || interactionMode === 'rotate'
+          ? 'rotate'
+          : event.altKey
+            ? 'height'
+            : 'move',
         offset: new THREE.Vector3(part.position.x - point.x, 0, part.position.z - point.z),
         startClientY: event.clientY,
         startHeight: part.position.y,
@@ -1115,6 +1221,31 @@
       renderPurchaseSummary();
       if (mode === 'rotate') showStatus('Piece rotation updated.');
       if (mode === 'height') showStatus('Piece height updated.');
+    }
+
+    function applyJoinRelation(source, target, relation) {
+      if (!source || !target) {
+        showStatus('Select a source piece, then click another piece to join.');
+        return;
+      }
+      const sourceHeight = partHeight(source);
+      const targetHeight = partHeight(target);
+      source.position.x = target.position.x;
+      source.position.z = target.position.z;
+      if (relation === 'on-top') {
+        source.position.y = target.position.y + targetHeight;
+      } else if (relation === 'center') {
+        source.position.y = target.position.y + (targetHeight - sourceHeight) / 2;
+      } else if (relation === 'align-edge') {
+        const sourceExtent = partExtents(source);
+        const targetExtent = partExtents(target);
+        source.position.x = target.position.x + targetExtent.x + sourceExtent.x;
+        source.position.y = target.position.y;
+      } else {
+        source.position.y = target.position.y;
+      }
+      renderAll();
+      showStatus(`${source.name} joined to ${target.name}: ${relation}.`);
     }
 
     function partExtents(part) {
@@ -1307,6 +1438,20 @@
       }
     }
 
+    function syncModeToolbar() {
+      $('modeToolbar').querySelectorAll('[data-mode]').forEach(button => {
+        button.classList.toggle('active', button.dataset.mode === interactionMode);
+      });
+      $('joinRelation').classList.toggle('hidden', interactionMode !== 'join');
+    }
+
+    function setInteractionMode(mode) {
+      interactionMode = mode;
+      syncModeToolbar();
+      renderScene();
+      showStatus(`${mode[0].toUpperCase()}${mode.slice(1)} mode.`);
+    }
+
     function renderAll() {
       renderPartList();
       renderMaterialList();
@@ -1314,12 +1459,21 @@
       renderPurchaseSummary();
       renderScene();
       syncUnitLabels();
+      syncModeToolbar();
     }
 
     $('creationStock').addEventListener('change', event => {
       state.selectedStockId = event.target.value;
       const found = getStock(state.selectedStockId);
       showStatus(`${found?.stock.name || 'Stock'} selected.`);
+    });
+
+    $('modeToolbar').querySelectorAll('[data-mode]').forEach(button => {
+      button.addEventListener('click', () => setInteractionMode(button.dataset.mode));
+    });
+
+    $('joinRelation').addEventListener('change', event => {
+      joinRelation = event.target.value;
     });
 
     $('addSelectedPart').addEventListener('click', () => {
