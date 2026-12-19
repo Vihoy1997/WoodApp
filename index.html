@@ -1,11 +1,896 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WoodLab</title>
+  <title>WoodLab Furniture Builder</title>
+  <style>
+    :root {
+      --ink: #1f2927;
+      --muted: #687572;
+      --line: #ccd5d1;
+      --panel: #f7f8f5;
+      --accent: #315c50;
+      --accent-2: #d7b36b;
+      --danger: #9a3f35;
+      --shadow: 0 12px 30px rgba(31, 41, 39, .12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: #e7ece8;
+      font: 15px/1.45 Arial, Helvetica, sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: .55rem .85rem;
+      color: white;
+      background: var(--accent);
+      cursor: pointer;
+      font-weight: 700;
+    }
+    button.secondary {
+      color: var(--ink);
+      background: #dde5e1;
+    }
+    button.danger { background: var(--danger); }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(49, 92, 80, .25);
+      outline-offset: 2px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: .85rem 1.1rem;
+      background: var(--ink);
+      color: white;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; letter-spacing: .01em; }
+    header p { margin: .15rem 0 0; color: #b9c6c2; font-size: .85rem; }
+    .header-actions { display: flex; gap: .5rem; }
+    .header-actions button { background: #44534f; }
+    .app {
+      display: grid;
+      grid-template-columns: 240px minmax(420px, 1fr) 320px;
+      min-height: calc(100vh - 66px);
+    }
+    aside, main { min-width: 0; }
+    aside {
+      padding: 1rem;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+    }
+    .right-panel {
+      border-right: 0;
+      border-left: 1px solid var(--line);
+      overflow-y: auto;
+    }
+    h2 { margin: 0 0 .7rem; font-size: 1rem; }
+    h3 { margin: 1rem 0 .45rem; font-size: .86rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+    .panel-section { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+    .palette {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .55rem;
+    }
+    .primitive {
+      display: grid;
+      place-items: center;
+      min-height: 76px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: white;
+      cursor: grab;
+      text-align: center;
+      user-select: none;
+    }
+    .primitive:hover { border-color: var(--accent); }
+    .primitive .shape { display: block; font-size: 1.65rem; line-height: 1; }
+    .primitive span:last-child { margin-top: .35rem; font-size: .78rem; font-weight: 700; }
+    .part-list { display: grid; gap: .4rem; }
+    .part-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: .4rem;
+      padding: .55rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: white;
+      cursor: pointer;
+    }
+    .part-item.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+    .part-item strong { display: block; font-size: .85rem; }
+    .part-item small { color: var(--muted); }
+    .part-item .qty { align-self: center; color: var(--muted); font-size: .78rem; }
+    .viewport {
+      position: relative;
+      display: grid;
+      min-height: 500px;
+      background: #dbe2de;
+      overflow: hidden;
+    }
+    #three {
+      width: 100%;
+      height: 100%;
+      min-height: 500px;
+      display: block;
+      touch-action: none;
+    }
+    .viewport-hint {
+      position: absolute;
+      left: 1rem;
+      bottom: 1rem;
+      padding: .45rem .65rem;
+      border-radius: 8px;
+      background: rgba(31, 41, 39, .82);
+      color: white;
+      font-size: .78rem;
+      pointer-events: none;
+    }
+    .drop-active { box-shadow: inset 0 0 0 4px var(--accent-2); }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+    .field { display: grid; gap: .25rem; margin-bottom: .55rem; }
+    .field label { color: var(--muted); font-size: .78rem; font-weight: 700; }
+    input, select {
+      width: 100%;
+      padding: .48rem .55rem;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: white;
+      color: var(--ink);
+    }
+    input[type="color"] { padding: .25rem; height: 38px; }
+    .empty {
+      padding: .8rem;
+      border: 1px dashed var(--line);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+    .stock-list {
+      display: grid;
+      gap: .45rem;
+      margin-top: .55rem;
+    }
+    .stock-item {
+      padding: .55rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: white;
+      font-size: .78rem;
+    }
+    .stock-item strong { display: block; }
+    .stock-item span { color: var(--muted); }
+    .form-block {
+      display: grid;
+      gap: .55rem;
+      margin-top: .55rem;
+      padding: .65rem;
+      border-radius: 8px;
+      background: #edf1ee;
+    }
+    .hidden { display: none !important; }
+    .summary {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .78rem;
+    }
+    .summary th, .summary td {
+      padding: .45rem .35rem;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    .summary th { color: var(--muted); }
+    .total {
+      display: flex;
+      justify-content: space-between;
+      margin-top: .7rem;
+      padding: .7rem;
+      border-radius: 8px;
+      background: var(--ink);
+      color: white;
+      font-weight: 700;
+    }
+    .notice {
+      margin: .55rem 0;
+      padding: .55rem;
+      border-radius: 8px;
+      background: #fff2d8;
+      color: #705218;
+      font-size: .78rem;
+    }
+    .status {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 20;
+      max-width: 360px;
+      padding: .65rem .8rem;
+      border-radius: 8px;
+      background: var(--ink);
+      color: white;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: .2s ease;
+    }
+    .status.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 220px 1fr; }
+      .right-panel { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+      .right-panel .panel-section { display: inline-block; width: calc(50% - .6rem); vertical-align: top; margin-right: .6rem; }
+    }
+    @media (max-width: 720px) {
+      header { align-items: flex-start; }
+      .header-actions { flex-direction: column; }
+      .app { display: block; }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+      .right-panel .panel-section { display: block; width: auto; margin-right: 0; }
+      .viewport, #three { min-height: 420px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <h1>WoodLab is alive</h1>
+  <header>
+    <div>
+      <h1>WoodLab Furniture Builder</h1>
+      <p>Build with 3D primitives, choose materials, and estimate what to buy.</p>
+    </div>
+    <div class="header-actions">
+      <button id="reset" class="secondary" type="button">Reset project</button>
+      <button id="save" type="button">Save project</button>
+    </div>
+  </header>
+
+  <div class="app">
+    <aside>
+      <section class="panel-section">
+        <h2>Primitive palette</h2>
+        <p style="margin-top:-.35rem;color:var(--muted);font-size:.78rem">Drag a primitive into the 3D view, or click to add it.</p>
+        <div class="palette" id="palette">
+          <div class="primitive" draggable="true" data-type="box"><span class="shape">▣</span><span>Board / box</span></div>
+          <div class="primitive" draggable="true" data-type="panel"><span class="shape">▤</span><span>Panel / sheet</span></div>
+          <div class="primitive" draggable="true" data-type="cylinder"><span class="shape">⬭</span><span>Cylinder</span></div>
+          <div class="primitive" draggable="true" data-type="sphere"><span class="shape">●</span><span>Sphere</span></div>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Furniture parts</h2>
+        <div id="partList" class="part-list"></div>
+      </section>
+
+      <section>
+        <h2>Material catalog</h2>
+        <button id="showMaterialForm" class="secondary" type="button">Add custom material</button>
+        <div id="materialForm" class="form-block hidden">
+          <div class="field"><label for="materialName">Material name</label><input id="materialName" type="text" placeholder="Example: Walnut"></div>
+          <div class="field"><label for="materialColor">3D color</label><input id="materialColor" type="color" value="#8a5a32"></div>
+          <button id="addMaterial" type="button">Create material</button>
+        </div>
+        <div id="materialList" class="stock-list"></div>
+      </section>
+    </aside>
+
+    <main class="viewport" id="viewport">
+      <canvas id="three" aria-label="Interactive 3D furniture preview"></canvas>
+      <div class="viewport-hint">Drag objects to move them. Scroll to zoom. Drag with the right mouse button to pan.</div>
+    </main>
+
+    <aside class="right-panel">
+      <section class="panel-section">
+        <h2>Selected part</h2>
+        <div id="inspector"></div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Purchase estimate</h2>
+        <div class="notice">This version uses simple sums. It does not yet optimize cuts or sheet layouts.</div>
+        <div id="purchaseSummary"></div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Add stock profile</h2>
+        <div class="field"><label for="stockMaterial">Material</label><select id="stockMaterial"></select></div>
+        <div class="field"><label for="stockName">Stock name</label><input id="stockName" type="text" placeholder="Example: 2x4 8 m"></div>
+        <div class="field"><label for="stockKind">Purchase basis</label>
+          <select id="stockKind">
+            <option value="length">Length (lumber)</option>
+            <option value="sheet">Area (sheet goods)</option>
+            <option value="volume">Volume (bulk stock)</option>
+          </select>
+        </div>
+        <div class="field-grid">
+          <div class="field"><label for="stockLength">Length (cm)</label><input id="stockLength" type="number" value="800" min=".1" step=".1"></div>
+          <div class="field"><label for="stockWidth">Width (cm)</label><input id="stockWidth" type="number" value="5" min=".1" step=".1"></div>
+          <div class="field"><label for="stockHeight">Height / thickness (cm)</label><input id="stockHeight" type="number" value="10" min=".1" step=".1"></div>
+          <div class="field"><label for="stockPrice">Price per stock item</label><input id="stockPrice" type="number" value="10" min="0" step=".01"></div>
+        </div>
+        <button id="addStock" type="button">Add stock profile</button>
+      </section>
+    </aside>
+  </div>
+
+  <div id="status" class="status" role="status"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const STORAGE_KEY = 'woodlab-furniture-builder-v1';
+    const $ = id => document.getElementById(id);
+
+    const defaultState = () => ({
+      materials: [
+        {
+          id: 'pine',
+          name: 'Pine',
+          color: '#c49a63',
+          stocks: [
+            { id: 'pine-2x4', name: 'Pine 2x4 · 8 m', kind: 'length', length: 800, width: 5, height: 10, price: 12 }
+          ]
+        },
+        {
+          id: 'plywood',
+          name: 'Plywood',
+          color: '#d2a86f',
+          stocks: [
+            { id: 'plywood-sheet', name: 'Plywood sheet · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.8, price: 65 }
+          ]
+        },
+        {
+          id: 'oak',
+          name: 'Oak',
+          color: '#8a5a32',
+          stocks: [
+            { id: 'oak-board', name: 'Oak board · 2.4 m', kind: 'length', length: 240, width: 10, height: 2.5, price: 28 }
+          ]
+        },
+        {
+          id: 'mdf',
+          name: 'MDF',
+          color: '#9a7657',
+          stocks: [
+            { id: 'mdf-sheet', name: 'MDF sheet · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.8, price: 45 }
+          ]
+        }
+      ],
+      parts: []
+    });
+
+    let state = loadState();
+    let selectedId = null;
+    let statusTimer;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.materials) || !Array.isArray(parsed.parts)) throw new Error('Invalid saved project');
+        return parsed;
+      } catch (error) {
+        setTimeout(() => showStatus(`Could not load the saved project: ${error.message}`), 0);
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        showStatus('Project saved in this browser.');
+      } catch (error) {
+        showStatus(`Could not save the project: ${error.message}`);
+      }
+    }
+
+    function showStatus(message) {
+      clearTimeout(statusTimer);
+      $('status').textContent = message;
+      $('status').classList.add('show');
+      statusTimer = setTimeout(() => $('status').classList.remove('show'), 2600);
+    }
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function getMaterial(id) {
+      return state.materials.find(material => material.id === id);
+    }
+
+    function getStock(id) {
+      for (const material of state.materials) {
+        const stock = material.stocks.find(item => item.id === id);
+        if (stock) return { stock, material };
+      }
+      return null;
+    }
+
+    function selectedPart() {
+      return state.parts.find(part => part.id === selectedId);
+    }
+
+    function defaultPart(type) {
+      const material = type === 'panel'
+        ? state.materials.find(item => item.id === 'plywood') || state.materials[0]
+        : state.materials[0];
+      const stock = material?.stocks[0];
+      const common = {
+        id: uid('part'),
+        type,
+        name: type === 'box' ? 'Board / box' : type === 'panel' ? 'Panel / sheet' : type === 'cylinder' ? 'Cylinder' : 'Sphere',
+        qty: 1,
+        position: { x: 0, y: 0, z: 0 },
+        materialId: material?.id || '',
+        stockId: stock?.id || '',
+        basis: type === 'panel' ? 'area' : type === 'sphere' ? 'volume' : 'length'
+      };
+      if (type === 'box') return { ...common, length: 100, width: 10, height: 10 };
+      if (type === 'panel') return { ...common, length: 100, width: 100, height: 1.8 };
+      if (type === 'cylinder') return { ...common, length: 100, width: 10, height: 10 };
+      return { ...common, length: 10, width: 10, height: 10 };
+    }
+
+    function addPart(type, position) {
+      const part = defaultPart(type);
+      if (position) part.position = position;
+      state.parts.push(part);
+      selectedId = part.id;
+      renderAll();
+      showStatus(`${part.name} added.`);
+    }
+
+    function removeSelected() {
+      const part = selectedPart();
+      if (!part) return;
+      state.parts = state.parts.filter(item => item.id !== part.id);
+      selectedId = null;
+      renderAll();
+      showStatus(`${part.name} removed.`);
+    }
+
+    function renderPartList() {
+      const list = $('partList');
+      if (!state.parts.length) {
+        list.innerHTML = '<div class="empty">No furniture parts yet. Add a primitive from the palette.</div>';
+        return;
+      }
+      list.innerHTML = state.parts.map(part => `
+        <div class="part-item ${part.id === selectedId ? 'selected' : ''}" data-id="${part.id}">
+          <div><strong>${escapeHtml(part.name)}</strong><small>${part.type} · ${part.length} × ${part.width} × ${part.height} cm</small></div>
+          <span class="qty">×${part.qty}</span>
+        </div>
+      `).join('');
+      list.querySelectorAll('.part-item').forEach(item => {
+        item.addEventListener('click', () => {
+          selectedId = item.dataset.id;
+          renderAll();
+        });
+      });
+    }
+
+    function renderMaterialList() {
+      $('materialList').innerHTML = state.materials.map(material => `
+        <div class="stock-item">
+          <strong><span style="display:inline-block;width:.75rem;height:.75rem;border-radius:50%;background:${material.color};margin-right:.35rem"></span>${escapeHtml(material.name)}</strong>
+          <span>${material.stocks.length} stock profile${material.stocks.length === 1 ? '' : 's'}</span>
+        </div>
+      `).join('');
+      const options = state.materials.map(material => `<option value="${material.id}">${escapeHtml(material.name)}</option>`).join('');
+      $('stockMaterial').innerHTML = options;
+    }
+
+    function renderInspector() {
+      const part = selectedPart();
+      const inspector = $('inspector');
+      if (!part) {
+        inspector.innerHTML = '<div class="empty">Select a part in the 3D view or furniture list.</div>';
+        return;
+      }
+      const material = getMaterial(part.materialId);
+      const stocks = material?.stocks || [];
+      inspector.innerHTML = `
+        <div class="field"><label for="partName">Part name</label><input id="partName" data-field="name" value="${escapeAttr(part.name)}"></div>
+        <div class="field-grid">
+          <div class="field"><label for="partQty">Quantity</label><input id="partQty" data-field="qty" type="number" min="1" step="1" value="${part.qty}"></div>
+          <div class="field"><label for="partBasis">Purchase basis</label>
+            <select id="partBasis" data-field="basis">
+              <option value="length" ${part.basis === 'length' ? 'selected' : ''}>Length</option>
+              <option value="area" ${part.basis === 'area' ? 'selected' : ''}>Area</option>
+              <option value="volume" ${part.basis === 'volume' ? 'selected' : ''}>Volume</option>
+            </select>
+          </div>
+        </div>
+        ${dimensionFields(part)}
+        <div class="field"><label for="partMaterial">Material / wood</label>
+          <select id="partMaterial" data-field="materialId">
+            ${state.materials.map(item => `<option value="${item.id}" ${item.id === part.materialId ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label for="partStock">Stock profile</label>
+          <select id="partStock" data-field="stockId">
+            ${stocks.map(item => `<option value="${item.id}" ${item.id === part.stockId ? 'selected' : ''}>${escapeHtml(item.name)} · ${item.kind}</option>`).join('')}
+          </select>
+        </div>
+        <h3>Position (cm)</h3>
+        <div class="field-grid">
+          <div class="field"><label for="posX">X</label><input id="posX" data-position="x" type="number" step=".1" value="${part.position.x}"></div>
+          <div class="field"><label for="posY">Y</label><input id="posY" data-position="y" type="number" step=".1" value="${part.position.y}"></div>
+          <div class="field"><label for="posZ">Z</label><input id="posZ" data-position="z" type="number" step=".1" value="${part.position.z}"></div>
+        </div>
+        <button id="deletePart" class="danger" type="button">Delete selected part</button>
+      `;
+      inspector.querySelectorAll('[data-field]').forEach(input => {
+        input.addEventListener('input', updatePartField);
+      });
+      inspector.querySelectorAll('[data-position]').forEach(input => {
+        input.addEventListener('input', updatePartPosition);
+      });
+      $('deletePart').addEventListener('click', removeSelected);
+    }
+
+    function dimensionFields(part) {
+      if (part.type === 'sphere') {
+        return `<div class="field"><label for="partWidth">Diameter (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>`;
+      }
+      if (part.type === 'cylinder') {
+        return `<div class="field-grid">
+          <div class="field"><label for="partLength">Height (cm)</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${part.length}"></div>
+          <div class="field"><label for="partWidth">Diameter (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>
+        </div>`;
+      }
+      return `<div class="field-grid">
+        <div class="field"><label for="partLength">Length (cm)</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${part.length}"></div>
+        <div class="field"><label for="partWidth">Width (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>
+        <div class="field"><label for="partHeight">Height / thickness (cm)</label><input id="partHeight" data-field="height" type="number" min=".1" step=".1" value="${part.height}"></div>
+      </div>`;
+    }
+
+    function updatePartField(event) {
+      const part = selectedPart();
+      if (!part) return;
+      const field = event.target.dataset.field;
+      let value = event.target.value;
+      if (['qty', 'length', 'width', 'height'].includes(field)) value = Math.max(.1, Number(value) || .1);
+      if (field === 'qty') value = Math.max(1, Math.round(value));
+      if (field === 'materialId') {
+        part.materialId = value;
+        const material = getMaterial(value);
+        part.stockId = material?.stocks[0]?.id || '';
+        renderInspector();
+      } else {
+        part[field] = value;
+      }
+      renderScene();
+      renderPartList();
+      renderPurchaseSummary();
+    }
+
+    function updatePartPosition(event) {
+      const part = selectedPart();
+      if (!part) return;
+      part.position[event.target.dataset.position] = Number(event.target.value) || 0;
+      renderScene();
+    }
+
+    function renderPurchaseSummary() {
+      const groups = new Map();
+      const warnings = [];
+      state.parts.forEach(part => {
+        const found = getStock(part.stockId);
+        if (!found) {
+          warnings.push(`${part.name} has no stock profile.`);
+          return;
+        }
+        const { stock, material } = found;
+        const expected = stock.kind === 'length' ? 'length' : stock.kind === 'sheet' ? 'area' : 'volume';
+        if (part.basis !== expected) warnings.push(`${part.name} uses ${part.basis}, but ${stock.name} is purchased by ${expected}.`);
+        let required = 0;
+        if (part.basis === 'length') required = part.length * part.qty;
+        if (part.basis === 'area') required = part.length * part.width * part.qty;
+        if (part.basis === 'volume') required = part.length * part.width * part.height * part.qty;
+        let capacity = 0;
+        if (stock.kind === 'length') capacity = stock.length;
+        if (stock.kind === 'sheet') capacity = stock.length * stock.width;
+        if (stock.kind === 'volume') capacity = stock.length * stock.width * stock.height;
+        const key = stock.id;
+        if (!groups.has(key)) groups.set(key, { stock, material, required: 0, count: 0, cost: 0 });
+        groups.get(key).required += required;
+      });
+      let totalCost = 0;
+      const rows = [...groups.values()].map(group => {
+        let capacity = group.stock.kind === 'length'
+          ? group.stock.length
+          : group.stock.kind === 'sheet'
+            ? group.stock.length * group.stock.width
+            : group.stock.length * group.stock.width * group.stock.height;
+        const count = capacity > 0 ? Math.ceil(group.required / capacity) : 0;
+        const cost = count * group.stock.price;
+        totalCost += cost;
+        const unit = group.stock.kind === 'length' ? 'cm' : group.stock.kind === 'sheet' ? 'cm²' : 'cm³';
+        return `<tr>
+          <td><strong>${escapeHtml(group.stock.name)}</strong><br><small>${escapeHtml(group.material.name)}</small></td>
+          <td>${formatNumber(group.required)} ${unit}</td>
+          <td>${count}</td>
+          <td>$${formatNumber(cost)}</td>
+        </tr>`;
+      }).join('');
+      const warningHtml = warnings.length ? `<div class="notice">${warnings.map(escapeHtml).join('<br>')}</div>` : '';
+      $('purchaseSummary').innerHTML = `
+        ${warningHtml}
+        ${rows ? `<table class="summary"><thead><tr><th>Stock</th><th>Required</th><th>Buy</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Add a part and choose a stock profile to calculate purchases.</div>'}
+        ${rows ? `<div class="total"><span>Estimated material cost</span><span>$${formatNumber(totalCost)}</span></div>` : ''}
+      `;
+    }
+
+    function formatNumber(value) {
+      return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replace(/`/g, '&#96;');
+    }
+
+    let scene, camera, renderer, controls, raycaster, pointer, dragPlane, dragState;
+    const objects = new Map();
+
+    function initThree() {
+      const canvas = $('three');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#dbe2de');
+      camera = new THREE.PerspectiveCamera(45, 1, .1, 3000);
+      camera.position.set(240, 180, 240);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.target.set(0, 40, 0);
+      controls.maxPolarAngle = Math.PI / 2.02;
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+      dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x61766f, 2));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+      sun.position.set(160, 240, 120);
+      sun.castShadow = true;
+      scene.add(sun);
+      const grid = new THREE.GridHelper(800, 40, 0x71827c, 0xaab8b3);
+      grid.position.y = -.03;
+      scene.add(grid);
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointerleave', onPointerUp);
+      canvas.addEventListener('dragover', event => {
+        event.preventDefault();
+        $('viewport').classList.add('drop-active');
+      });
+      canvas.addEventListener('dragleave', () => $('viewport').classList.remove('drop-active'));
+      canvas.addEventListener('drop', onDrop);
+      window.addEventListener('resize', resizeThree);
+      resizeThree();
+      renderScene();
+      animate();
+    }
+
+    function resizeThree() {
+      const rect = $('viewport').getBoundingClientRect();
+      renderer.setSize(rect.width, rect.height, false);
+      camera.aspect = rect.width / rect.height;
+      camera.updateProjectionMatrix();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function renderScene() {
+      objects.forEach(({ group }) => scene.remove(group));
+      objects.clear();
+      state.parts.forEach(part => {
+        const material = getMaterial(part.materialId);
+        const color = material?.color || '#c49a63';
+        let geometry;
+        if (part.type === 'sphere') {
+          geometry = new THREE.SphereGeometry(part.width / 2, 32, 20);
+        } else if (part.type === 'cylinder') {
+          geometry = new THREE.CylinderGeometry(part.width / 2, part.width / 2, part.length, 32);
+        } else {
+          geometry = new THREE.BoxGeometry(part.length, part.height, part.width);
+        }
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+          color,
+          roughness: .72,
+          metalness: .03,
+          emissive: part.id === selectedId ? '#3b695e' : '#000000',
+          emissiveIntensity: part.id === selectedId ? .28 : 0
+        }));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.partId = part.id;
+        const group = new THREE.Group();
+        group.add(mesh);
+        const edge = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geometry),
+          new THREE.LineBasicMaterial({ color: part.id === selectedId ? '#ffffff' : '#4b5552', opacity: .55, transparent: true })
+        );
+        group.add(edge);
+        group.position.set(part.position.x, part.position.y + partBaseHeight(part), part.position.z);
+        scene.add(group);
+        objects.set(part.id, { group, mesh });
+      });
+    }
+
+    function partBaseHeight(part) {
+      if (part.type === 'sphere') return part.width / 2;
+      if (part.type === 'cylinder') return part.length / 2;
+      return part.height / 2;
+    }
+
+    function pointerFromEvent(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+    }
+
+    function hitObject(event) {
+      pointerFromEvent(event);
+      const meshes = [...objects.values()].map(item => item.mesh);
+      return raycaster.intersectObjects(meshes, false)[0];
+    }
+
+    function onPointerDown(event) {
+      if (event.button !== 0) return;
+      const hit = hitObject(event);
+      if (!hit) return;
+      const partId = hit.object.userData.partId;
+      selectedId = partId;
+      const part = selectedPart();
+      const point = new THREE.Vector3();
+      raycaster.ray.intersectPlane(dragPlane, point);
+      dragState = {
+        partId,
+        offset: new THREE.Vector3(part.position.x - point.x, 0, part.position.z - point.z)
+      };
+      controls.enabled = false;
+      renderAll();
+    }
+
+    function onPointerMove(event) {
+      if (!dragState) return;
+      pointerFromEvent(event);
+      const point = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(dragPlane, point)) return;
+      const part = state.parts.find(item => item.id === dragState.partId);
+      if (!part) return;
+      part.position.x = point.x + dragState.offset.x;
+      part.position.z = point.z + dragState.offset.z;
+      const object = objects.get(part.id);
+      if (object) object.group.position.set(part.position.x, part.position.y + partBaseHeight(part), part.position.z);
+    }
+
+    function onPointerUp() {
+      if (!dragState) return;
+      dragState = null;
+      controls.enabled = true;
+      renderInspector();
+      renderPartList();
+      renderPurchaseSummary();
+    }
+
+    function onDrop(event) {
+      event.preventDefault();
+      $('viewport').classList.remove('drop-active');
+      const type = event.dataTransfer.getData('text/woodlab-primitive');
+      if (!type) return;
+      pointerFromEvent(event);
+      const point = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(dragPlane, point)) {
+        addPart(type);
+        return;
+      }
+      addPart(type, { x: point.x, y: 0, z: point.z });
+    }
+
+    function renderAll() {
+      renderPartList();
+      renderMaterialList();
+      renderInspector();
+      renderPurchaseSummary();
+      renderScene();
+    }
+
+    $('palette').querySelectorAll('.primitive').forEach(item => {
+      item.addEventListener('click', () => addPart(item.dataset.type));
+      item.addEventListener('dragstart', event => {
+        event.dataTransfer.setData('text/woodlab-primitive', item.dataset.type);
+        event.dataTransfer.effectAllowed = 'copy';
+      });
+    });
+
+    $('showMaterialForm').addEventListener('click', () => {
+      $('materialForm').classList.toggle('hidden');
+    });
+
+    $('addMaterial').addEventListener('click', () => {
+      const name = $('materialName').value.trim();
+      if (!name) {
+        showStatus('Enter a material name.');
+        return;
+      }
+      state.materials.push({ id: uid('material'), name, color: $('materialColor').value, stocks: [] });
+      $('materialName').value = '';
+      $('materialForm').classList.add('hidden');
+      renderAll();
+      showStatus(`${name} added.`);
+    });
+
+    $('addStock').addEventListener('click', () => {
+      const material = getMaterial($('stockMaterial').value);
+      if (!material) {
+        showStatus('Choose a material first.');
+        return;
+      }
+      const name = $('stockName').value.trim();
+      const length = Number($('stockLength').value);
+      const width = Number($('stockWidth').value);
+      const height = Number($('stockHeight').value);
+      const price = Number($('stockPrice').value);
+      if (!name || length <= 0 || width <= 0 || height <= 0 || price < 0) {
+        showStatus('Complete all stock values with valid numbers.');
+        return;
+      }
+      material.stocks.push({
+        id: uid('stock'),
+        name,
+        kind: $('stockKind').value,
+        length,
+        width,
+        height,
+        price
+      });
+      $('stockName').value = '';
+      renderAll();
+      showStatus(`${name} added to ${material.name}.`);
+    });
+
+    $('save').addEventListener('click', saveState);
+    $('reset').addEventListener('click', () => {
+      if (!confirm('Reset the project and restore the default material catalog?')) return;
+      state = defaultState();
+      selectedId = null;
+      localStorage.removeItem(STORAGE_KEY);
+      renderAll();
+      showStatus('Project reset.');
+    });
+
+    initThree();
+    renderAll();
+  </script>
 </body>
 </html>
