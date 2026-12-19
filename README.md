@@ -10,8 +10,13 @@ to purchase.
 - Add board/box, panel/sheet, cylinder, and sphere primitives
 - Drag primitives from the palette into the 3D view
 - Select and drag furniture parts in the 3D scene
+- Snap dragged pieces to nearby piece centers and edges
+- Align a selected piece to the nearest piece or place it on top of one
+- Rotate pieces around X, Y, or Z and flip them
+- Keep 3D zoom and side-panel scrolling in separate interaction zones
 - Draw a board quickly with Ctrl-click, then Ctrl-click again to finish the line
-- Duplicate with D, rotate with R, nudge with arrow keys, and delete with Delete
+- Duplicate with D, rotate with R, flip with Shift+R, nudge with arrow keys,
+  and delete with Delete
 - Edit dimensions, quantity, position, material, stock profile, and purchase basis
 - Use built-in Plywood thicknesses, Pine 2x4 and 4x4 stock, Oak, and MDF examples
 - Add custom materials and stock profiles

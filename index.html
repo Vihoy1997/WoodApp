@@ -19,6 +19,7 @@
     body {
       margin: 0;
       min-height: 100vh;
+      overflow: hidden;
       color: var(--ink);
       background: #e7ece8;
       font: 15px/1.45 Arial, Helvetica, sans-serif;
@@ -58,13 +59,16 @@
     .app {
       display: grid;
       grid-template-columns: 240px minmax(420px, 1fr) 320px;
-      min-height: calc(100vh - 66px);
+      height: calc(100vh - 66px);
+      overflow: hidden;
     }
     aside, main { min-width: 0; }
     aside {
       padding: 1rem;
       background: var(--panel);
       border-right: 1px solid var(--line);
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     .right-panel {
       border-right: 0;
@@ -114,6 +118,7 @@
       min-height: 500px;
       background: #dbe2de;
       overflow: hidden;
+      overscroll-behavior: contain;
     }
     #three {
       width: 100%;
@@ -153,6 +158,18 @@
     }
     .drop-active { box-shadow: inset 0 0 0 4px var(--accent-2); }
     .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+    .button-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .button-row button { flex: 1 1 70px; padding: .45rem .55rem; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .55rem;
+      border-radius: 8px;
+      background: #edf1ee;
+      font-size: .82rem;
+    }
+    .toggle-row input { width: auto; }
     .field { display: grid; gap: .25rem; margin-bottom: .55rem; }
     .field label { color: var(--muted); font-size: .78rem; font-weight: 700; }
     input, select {
@@ -242,15 +259,17 @@
     }
     .status.show { opacity: 1; transform: translateY(0); }
     @media (max-width: 1100px) {
-      .app { grid-template-columns: 220px 1fr; }
-      .right-panel { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+      .app { grid-template-columns: 220px 1fr; height: calc(100vh - 66px); }
+      .right-panel { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
       .right-panel .panel-section { display: inline-block; width: calc(50% - .6rem); vertical-align: top; margin-right: .6rem; }
     }
     @media (max-width: 720px) {
       header { align-items: flex-start; }
       .header-actions { flex-direction: column; }
-      .app { display: block; }
+      body { overflow: auto; }
+      .app { display: block; height: auto; overflow: visible; }
       aside { border-right: 0; border-bottom: 1px solid var(--line); }
+      .right-panel { max-height: none; overflow-y: visible; }
       .right-panel .panel-section { display: block; width: auto; margin-right: 0; }
       .viewport, #three { min-height: 420px; }
     }
@@ -319,6 +338,7 @@
           <span><kbd>Ctrl</kbd> + click: draw a line</span>
           <span><kbd>D</kbd>: duplicate</span>
           <span><kbd>R</kbd>: rotate 90°</span>
+          <span><kbd>Shift</kbd> + <kbd>R</kbd>: flip</span>
           <span><kbd>Delete</kbd>: remove</span>
           <span><kbd>Arrow keys</kbd>: nudge</span>
         </div>
@@ -447,6 +467,11 @@
         material.stocks?.some(stock => stock.id === parsed.selectedStockId)
       );
       if (!stockExists) parsed.selectedStockId = 'pine-2x4';
+      parsed.parts.forEach(part => {
+        part.rotationX ??= 0;
+        part.rotationY ??= 0;
+        part.rotationZ ??= 0;
+      });
       return parsed;
     }
 
@@ -496,7 +521,9 @@
         name: type === 'box' ? 'Board / box' : type === 'panel' ? 'Panel / sheet' : type === 'cylinder' ? 'Cylinder' : 'Sphere',
         qty: 1,
         position: { x: 0, y: 0, z: 0 },
+        rotationX: 0,
         rotationY: 0,
+        rotationZ: 0,
         materialId: material?.id || '',
         stockId: stock?.id || '',
         basis: stock?.kind === 'sheet' ? 'area' : stock?.kind === 'volume' ? 'volume' : 'length'
@@ -630,6 +657,19 @@
           <div class="field"><label for="posY">Y</label><input id="posY" data-position="y" type="number" step=".1" value="${part.position.y}"></div>
           <div class="field"><label for="posZ">Z</label><input id="posZ" data-position="z" type="number" step=".1" value="${part.position.z}"></div>
         </div>
+        <h3>Turn piece</h3>
+        <div class="button-row">
+          <button type="button" data-rotate="x">X +90°</button>
+          <button type="button" data-rotate="y">Y +90°</button>
+          <button type="button" data-rotate="z">Z +90°</button>
+          <button type="button" data-flip="x">Flip X</button>
+        </div>
+        <h3>Alignment</h3>
+        <label class="toggle-row"><input id="snapPieces" type="checkbox" ${snapEnabled ? 'checked' : ''}> Snap to nearby pieces while dragging</label>
+        <div class="button-row" style="margin-top:.55rem">
+          <button id="alignNearest" type="button">Align centers</button>
+          <button id="placeOnNearest" type="button">Place on nearest</button>
+        </div>
         <button id="deletePart" class="danger" type="button">Delete selected part</button>
       `;
       inspector.querySelectorAll('[data-field]').forEach(input => {
@@ -638,6 +678,17 @@
       inspector.querySelectorAll('[data-position]').forEach(input => {
         input.addEventListener('input', updatePartPosition);
       });
+      inspector.querySelectorAll('[data-rotate]').forEach(button => {
+        button.addEventListener('click', () => rotateSelected(button.dataset.rotate));
+      });
+      inspector.querySelectorAll('[data-flip]').forEach(button => {
+        button.addEventListener('click', () => flipSelected(button.dataset.flip));
+      });
+      $('snapPieces').addEventListener('change', event => {
+        snapEnabled = event.target.checked;
+      });
+      $('alignNearest').addEventListener('click', alignToNearest);
+      $('placeOnNearest').addEventListener('click', placeOnNearest);
       $('deletePart').addEventListener('click', removeSelected);
     }
 
@@ -748,6 +799,7 @@
     }
 
     let scene, camera, renderer, controls, raycaster, pointer, dragPlane, dragState, lineStart;
+    let snapEnabled = true;
     let linePreview;
     const objects = new Map();
 
@@ -791,6 +843,10 @@
       });
       canvas.addEventListener('dragleave', () => $('viewport').classList.remove('drop-active'));
       canvas.addEventListener('drop', onDrop);
+      canvas.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
+      document.querySelectorAll('aside').forEach(panel => {
+        panel.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
+      });
       window.addEventListener('resize', resizeThree);
       resizeThree();
       renderScene();
@@ -842,7 +898,9 @@
         );
         group.add(edge);
         group.position.set(part.position.x, part.position.y + partBaseHeight(part), part.position.z);
+        group.rotation.x = part.rotationX || 0;
         group.rotation.y = part.rotationY || 0;
+        group.rotation.z = part.rotationZ || 0;
         scene.add(group);
         objects.set(part.id, { group, mesh });
       });
@@ -952,8 +1010,15 @@
       if (!raycaster.ray.intersectPlane(dragPlane, point)) return;
       const part = state.parts.find(item => item.id === dragState.partId);
       if (!part) return;
-      part.position.x = point.x + dragState.offset.x;
-      part.position.z = point.z + dragState.offset.z;
+      let x = point.x + dragState.offset.x;
+      let z = point.z + dragState.offset.z;
+      if (snapEnabled) {
+        const snapped = snapPosition(part, x, z);
+        x = snapped.x;
+        z = snapped.z;
+      }
+      part.position.x = x;
+      part.position.z = z;
       const object = objects.get(part.id);
       if (object) object.group.position.set(part.position.x, part.position.y + partBaseHeight(part), part.position.z);
     }
@@ -965,6 +1030,56 @@
       renderInspector();
       renderPartList();
       renderPurchaseSummary();
+    }
+
+    function partExtents(part) {
+      const rotation = part.rotationY || 0;
+      const c = Math.abs(Math.cos(rotation));
+      const s = Math.abs(Math.sin(rotation));
+      const halfLength = part.type === 'sphere' ? part.width / 2 : part.length / 2;
+      const halfWidth = part.type === 'sphere' ? part.width / 2 : part.width / 2;
+      return {
+        x: halfLength * c + halfWidth * s,
+        z: halfLength * s + halfWidth * c
+      };
+    }
+
+    function snapPosition(part, x, z) {
+      const threshold = 5;
+      const current = partExtents(part);
+      let bestX = x;
+      let bestZ = z;
+      let bestXDistance = threshold;
+      let bestZDistance = threshold;
+      state.parts.forEach(target => {
+        if (target.id === part.id) return;
+        const targetExtent = partExtents(target);
+        const xCandidates = [
+          target.position.x,
+          target.position.x - targetExtent.x - current.x,
+          target.position.x + targetExtent.x + current.x
+        ];
+        const zCandidates = [
+          target.position.z,
+          target.position.z - targetExtent.z - current.z,
+          target.position.z + targetExtent.z + current.z
+        ];
+        xCandidates.forEach(candidate => {
+          const distance = Math.abs(candidate - x);
+          if (distance < bestXDistance) {
+            bestXDistance = distance;
+            bestX = candidate;
+          }
+        });
+        zCandidates.forEach(candidate => {
+          const distance = Math.abs(candidate - z);
+          if (distance < bestZDistance) {
+            bestZDistance = distance;
+            bestZ = candidate;
+          }
+        });
+      });
+      return { x: bestX, z: bestZ };
     }
 
     function onDrop(event) {
@@ -999,15 +1114,79 @@
       showStatus(`${copy.name} duplicated.`);
     }
 
-    function rotateSelected() {
+    function rotateSelected(axis = 'y', amount = Math.PI / 2) {
       const part = selectedPart();
       if (!part) {
         showStatus('Select a part to rotate.');
         return;
       }
-      part.rotationY = ((part.rotationY || 0) + Math.PI / 2) % (Math.PI * 2);
+      const key = `rotation${axis.toUpperCase()}`;
+      part[key] = ((part[key] || 0) + amount) % (Math.PI * 2);
       renderAll();
-      showStatus(`${part.name} rotated 90°.`);
+      showStatus(`${part.name} rotated around ${axis.toUpperCase()}.`);
+    }
+
+    function flipSelected(axis = 'x') {
+      const part = selectedPart();
+      if (!part) {
+        showStatus('Select a part to flip.');
+        return;
+      }
+      const key = `rotation${axis.toUpperCase()}`;
+      part[key] = ((part[key] || 0) + Math.PI) % (Math.PI * 2);
+      renderAll();
+      showStatus(`${part.name} flipped.`);
+    }
+
+    function nearestOtherPart(part) {
+      let nearest = null;
+      let nearestDistance = Infinity;
+      state.parts.forEach(target => {
+        if (target.id === part.id) return;
+        const dx = target.position.x - part.position.x;
+        const dz = target.position.z - part.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < nearestDistance) {
+          nearest = target;
+          nearestDistance = distance;
+        }
+      });
+      return nearest;
+    }
+
+    function alignToNearest() {
+      const part = selectedPart();
+      if (!part) {
+        showStatus('Select a part to align.');
+        return;
+      }
+      const target = nearestOtherPart(part);
+      if (!target) {
+        showStatus('Add another part to align to.');
+        return;
+      }
+      part.position.x = target.position.x;
+      part.position.z = target.position.z;
+      renderAll();
+      showStatus(`${part.name} aligned to ${target.name}.`);
+    }
+
+    function placeOnNearest() {
+      const part = selectedPart();
+      if (!part) {
+        showStatus('Select a part to place.');
+        return;
+      }
+      const target = nearestOtherPart(part);
+      if (!target) {
+        showStatus('Add another part to place on.');
+        return;
+      }
+      part.position.x = target.position.x;
+      part.position.z = target.position.z;
+      part.position.y = target.position.y + partHeight(target);
+      renderAll();
+      showStatus(`${part.name} placed on ${target.name}.`);
     }
 
     function nudgeSelected(key, step) {
@@ -1018,6 +1197,12 @@
       if (key === 'ArrowUp') part.position.z -= step;
       if (key === 'ArrowDown') part.position.z += step;
       renderAll();
+    }
+
+    function partHeight(part) {
+      if (part.type === 'cylinder') return part.length;
+      if (part.type === 'sphere') return part.width;
+      return part.height;
     }
 
     function handleShortcut(event) {
@@ -1041,7 +1226,7 @@
       }
       if (key.toLowerCase() === 'r') {
         event.preventDefault();
-        rotateSelected();
+        rotateSelected('y', event.shiftKey ? Math.PI : Math.PI / 2);
         return;
       }
       if (key.startsWith('Arrow')) {
