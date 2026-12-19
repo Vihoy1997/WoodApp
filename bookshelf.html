@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookshelf planner · WoodLab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,700&display=swap">
+<style>
+:root{--bg:#ecefe9;--panel:#f8f8f4;--ink:#1d2b2f;--mute:#5d6b6e;--line:#c9cfc6;--accent:#23473f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif}
+h1,h2{font-family:"Bricolage Grotesque",Archivo,sans-serif;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.05}
+h2{font-size:1.25rem;margin-bottom:.6rem}
+header,main{max-width:1100px;margin:0 auto;padding:0 1.25rem}
+header{padding-top:2rem;padding-bottom:1rem}
+header p{color:var(--mute);margin:.5rem 0 0;max-width:60ch}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:1.25rem;align-items:start}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);padding:1rem 1.1rem;margin-bottom:1.25rem}
+fieldset{border:0;padding:0;margin:0 0 .9rem}
+legend{font-weight:600;margin-bottom:.35rem}
+.row{display:grid;grid-template-columns:1fr 90px;gap:.5rem;align-items:center;margin-bottom:.3rem}
+input[type=number]{width:100%;font:inherit;padding:.3rem .4rem;border:1px solid var(--line);background:#fff;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chk{display:flex;gap:.5rem;align-items:center;margin:.3rem 0}
+button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;padding:.55rem 1rem;cursor:pointer}
+.stats{display:flex;flex-wrap:wrap;gap:1.5rem;margin:.2rem 0 .8rem}
+.stats b{display:block;font:700 1.6rem "Bricolage Grotesque",sans-serif}
+.stats span{color:var(--mute);font-size:.85rem}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mute);font-size:.85rem}
+td.n{font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:auto}
+.warn{background:#fff1d6;border:1px solid #d9b56a;padding:.5rem .7rem;margin-bottom:.8rem}
+.sheet{margin-bottom:1rem}
+.sheet p{margin:0 0 .3rem;color:var(--mute);font-size:.9rem}
+.sw{display:inline-block;width:.8rem;height:.8rem;margin-right:.35rem;vertical-align:-1px}
+@media print{body{background:#fff}.noprint{display:none}.card{border:0;padding:0}.grid{display:block}.sheet{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bookshelf planner</h1>
+  <p>Change the size and the cut list, sheet layout and cost update right away. All measurements are in millimetres.</p>
+</header>
+<main class="grid">
+  <form class="card noprint" id="f" onsubmit="return false">
+    <fieldset><legend>Bookshelf</legend>
+      <div class="row"><label for="W">Width</label><input id="W" type="number" value="800" min="200"></div>
+      <div class="row"><label for="H">Height</label><input id="H" type="number" value="1800" min="200"></div>
+      <div class="row"><label for="D">Depth</label><input id="D" type="number" value="300" min="100"></div>
+      <div class="row"><label for="n">Fixed shelves</label><input id="n" type="number" value="4" min="0" max="12"></div>
+      <div class="row"><label for="t">Panel thickness</label><input id="t" type="number" value="18" min="6"></div>
+      <div class="chk"><input id="back" type="checkbox" checked><label for="back">Back panel</label></div>
+      <div class="row"><label for="bt">Back thickness</label><input id="bt" type="number" value="6" min="3"></div>
+    </fieldset>
+    <fieldset><legend>Sheets and saw</legend>
+      <div class="row"><label for="SL">Sheet length</label><input id="SL" type="number" value="2440"></div>
+      <div class="row"><label for="SW">Sheet width</label><input id="SW" type="number" value="1220"></div>
+      <div class="row"><label for="k">Blade kerf</label><input id="k" type="number" value="3" min="0" step="0.5"></div>
+      <div class="chk"><input id="lock" type="checkbox" checked><label for="lock">Keep grain along sheet length</label></div>
+    </fieldset>
+    <fieldset><legend>Price per sheet</legend>
+      <div class="row"><label for="p1">Main panels</label><input id="p1" type="number" value="65" min="0"></div>
+      <div class="row"><label for="p2">Back panel</label><input id="p2" type="number" value="30" min="0"></div>
+    </fieldset>
+    <button type="button" onclick="window.print()">Print cut plan</button>
+  </form>
+
+  <div>
+    <section class="card">
+      <div id="warn"></div>
+      <div class="stats" id="stats"></div>
+      <svg id="front" role="img" aria-label="Front view of the bookshelf"></svg>
+    </section>
+    <section class="card"><h2>Cut list</h2><table id="cuts"></table></section>
+    <section class="card"><h2>Sheet layouts</h2><div id="sheets"></div></section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const COLORS = ['#d9b98a','#c39a6b','#e3c9a0','#b98a5c','#cfae7e'];
+
+function val(id){ return parseFloat($(id).value) || 0; }
+
+function buildParts(p){
+  const inner = p.W - 2*p.t;
+  const list = [
+    {name:'Side', q:2, l:p.H, w:p.D, t:p.t},
+    {name:'Top and bottom', q:2, l:inner, w:p.D, t:p.t}
+  ];
+  if (p.n > 0) list.push({name:'Shelf', q:p.n, l:inner, w:p.D, t:p.t});
+  if (p.back) list.push({name:'Back panel', q:1, l:p.H, w:p.W, t:p.bt});
+  list.forEach((x,i) => { x.id = String.fromCharCode(65+i); x.color = COLORS[i % COLORS.length]; });
+  return list;
+}
+
+// Strip packing: rows ("strips") across the sheet width, parts placed left to right.
+function pack(parts, SL, SW, kerf, lock){
+  const pieces = [], sheets = [], errors = [];
+  parts.forEach(x => { for (let i=0;i<x.q;i++) pieces.push({part:x, l:x.l, w:x.w}); });
+  pieces.forEach(pc => {
+    if (!lock && (pc.l > SL || pc.w > SW) && pc.w <= SL && pc.l <= SW){ [pc.l, pc.w] = [pc.w, pc.l]; }
+    if (pc.l > SL || pc.w > SW) errors.push(`${pc.part.name} (${pc.part.l} × ${pc.part.w}) does not fit on a ${SL} × ${SW} sheet.`);
+  });
+  pieces.filter(pc => pc.l <= SL && pc.w <= SW).sort((a,b) => b.w - a.w || b.l - a.l).forEach(pc => {
+    for (const s of sheets){
+      for (const st of s.strips){
+        if (pc.w <= st.h && st.x + pc.l <= SL){ place(s, st, pc); return; }
+      }
+      const y = s.strips.length ? s.strips.at(-1).y + s.strips.at(-1).h + kerf : 0;
+      if (y + pc.w <= SW){
+        const st = {y, h:pc.w, x:0}; s.strips.push(st); place(s, st, pc); return;
+      }
+    }
+    const s = {strips:[], placed:[]}; sheets.push(s);
+    const st = {y:0, h:pc.w, x:0}; s.strips.push(st); place(s, st, pc);
+  });
+  function place(s, st, pc){
+    s.placed.push({x:st.x, y:st.y, l:pc.l, w:pc.w, part:pc.part});
+    st.x += pc.l + kerf;
+  }
+  return {sheets, errors};
+}
+
+function el(tag, attrs, parent, text){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent && parent.appendChild(e);
+  return e;
+}
+
+function drawFront(p){
+  const svg = $('front'); svg.innerHTML = '';
+  const m = Math.max(p.W, p.H), fs = m/32, pad = fs*3.5;
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${p.W+pad*2} ${p.H+pad*2}`);
+  svg.style.maxHeight = '460px';
+  const rect = (x,y,w,h) => el('rect', {x,y,width:w,height:h,fill:'#d9b98a',stroke:'#1d2b2f','stroke-width':1,'vector-effect':'non-scaling-stroke'}, svg);
+  const inner = p.W - 2*p.t;
+  rect(0,0,p.t,p.H); rect(p.W-p.t,0,p.t,p.H);
+  rect(p.t,0,inner,p.t); rect(p.t,p.H-p.t,inner,p.t);
+  const clear = p.H - 2*p.t - p.n*p.t, gap = clear/(p.n+1);
+  for (let i=1;i<=p.n;i++) rect(p.t, p.t + i*gap + (i-1)*p.t, inner, p.t);
+  const dim = (x1,y1,x2,y2,tx,ty,txt,rot) => {
+    el('line',{x1,y1,x2,y2,stroke:'#5d6b6e','stroke-width':1,'vector-effect':'non-scaling-stroke'},svg);
+    const t = el('text',{x:tx,y:ty,'font-size':fs,'text-anchor':'middle',fill:'#1d2b2f'},svg,txt);
+    if (rot) t.setAttribute('transform',`rotate(-90 ${tx} ${ty})`);
+  };
+  dim(0,-fs*1.2,p.W,-fs*1.2,p.W/2,-fs*1.6,`${p.W}`);
+  dim(-fs*1.2,0,-fs*1.2,p.H,-fs*1.6,p.H/2,`${p.H}`,true);
+  if (gap > 0) el('text',{x:p.W/2,y:p.H+fs*2,'font-size':fs,'text-anchor':'middle',fill:'#5d6b6e'},svg,
+    `Clear space between shelves: ${gap.toFixed(0)}`);
+  return gap;
+}
+
+function render(){
+  const p = {W:val('W'),H:val('H'),D:val('D'),n:Math.max(0,Math.round(val('n'))),t:val('t'),
+    back:$('back').checked, bt:val('bt')};
+  const SL = val('SL'), SW = val('SW'), kerf = val('k'), lock = $('lock').checked;
+  const warn = $('warn'); warn.innerHTML = '';
+  const bad = msg => { warn.innerHTML = `<div class="warn">${msg}</div>`; };
+
+  if (p.W - 2*p.t <= 0 || p.H - (p.n+2)*p.t <= 0 || !p.W || !p.H || !p.D || !p.t || !SL || !SW){
+    bad('These sizes leave no room inside the shelf. Increase the width or height, or reduce the shelves or thickness.');
+    return;
+  }
+  const gap = drawFront(p);
+  const parts = buildParts(p);
+  const main = parts.filter(x => x.name !== 'Back panel');
+  const back = parts.filter(x => x.name === 'Back panel');
+  const groups = [{label:`Main panels, ${p.t} mm`, items:main, price:val('p1')}];
+  if (back.length) groups.push({label:`Back panel, ${p.bt} mm`, items:back, price:val('p2')});
+
+  let totalSheets = 0, cost = 0, used = 0, avail = 0, errs = [];
+  const out = $('sheets'); out.innerHTML = '';
+  groups.forEach(g => {
+    const r = pack(g.items, SL, SW, kerf, lock);
+    errs.push(...r.errors);
+    totalSheets += r.sheets.length; cost += r.sheets.length * g.price;
+    avail += r.sheets.length * SL * SW;
+    const h = document.createElement('h2'); h.textContent = `${g.label}: ${r.sheets.length} sheet${r.sheets.length===1?'':'s'}`; h.style.marginTop='.8rem'; out.appendChild(h);
+    r.sheets.forEach((s,i) => {
+      const area = s.placed.reduce((a,b) => a + b.l*b.w, 0); used += area;
+      const wrap = document.createElement('div'); wrap.className = 'sheet';
+      wrap.innerHTML = `<p>Sheet ${i+1} · ${(100 - area/(SL*SW)*100).toFixed(0)}% waste</p>`;
+      const svg = document.createElementNS(NS,'svg'); svg.setAttribute('viewBox',`0 0 ${SL} ${SW}`);
+      svg.setAttribute('role','img'); svg.setAttribute('aria-label',`Layout for sheet ${i+1}`);
+      el('rect',{x:0,y:0,width:SL,height:SW,fill:'#e4e7e0',stroke:'#1d2b2f','stroke-width':1,'vector-effect':'non-scaling-stroke'},svg);
+      const fs = SW/22;
+      s.placed.forEach(pc => {
+        el('rect',{x:pc.x,y:pc.y,width:pc.l,height:pc.w,fill:pc.part.color,stroke:'#1d2b2f','stroke-width':1,'vector-effect':'non-scaling-stroke'},svg);
+        if (pc.l > fs*5 && pc.w > fs*1.6){
+          el('text',{x:pc.x+pc.l/2,y:pc.y+pc.w/2+fs/3,'font-size':fs,'text-anchor':'middle',fill:'#1d2b2f'},svg,
+            `${pc.part.id}  ${Math.round(pc.l)} × ${Math.round(pc.w)}`);
+        }
+      });
+      wrap.appendChild(svg); out.appendChild(wrap);
+    });
+  });
+  if (errs.length) bad(errs.join('<br>'));
+
+  const partArea = parts.reduce((a,x) => a + x.q*x.l*x.w, 0);
+  $('stats').innerHTML =
+    `<div><b>${totalSheets}</b><span>sheets</span></div>` +
+    `<div><b>${avail ? (100 - used/avail*100).toFixed(0) : 0}%</b><span>waste</span></div>` +
+    `<div><b>$${cost.toFixed(0)}</b><span>material</span></div>` +
+    `<div><b>${gap.toFixed(0)}</b><span>mm between shelves</span></div>`;
+
+  $('cuts').innerHTML = '<tr><th>Part</th><th>Qty</th><th>Length (grain)</th><th>Width</th><th>Thickness</th></tr>' +
+    parts.map(x => `<tr><td><span class="sw" style="background:${x.color}"></span>${x.id}. ${x.name}</td>` +
+      `<td class="n">${x.q}</td><td class="n">${x.l}</td><td class="n">${x.w}</td><td class="n">${x.t}</td></tr>`).join('');
+}
+
+$('f').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
