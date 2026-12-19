@@ -7,12 +7,15 @@ to purchase.
 ## Features
 
 - Choose from a material-and-stock dropdown before adding a shape
-- Add board/box, panel/sheet, cylinder, and sphere primitives
-- Drag primitives from the palette into the 3D view
+- Switch all dimensions between metric centimetres and imperial inches
+- Choose a board/box, panel/sheet, cylinder, or sphere and add it from the
+  material/stock panel
 - Select and drag furniture parts in the 3D scene
 - Snap dragged pieces to nearby piece centers and edges
 - Align a selected piece to the nearest piece or place it on top of one
 - Rotate pieces around X, Y, or Z and flip them
+- Hold Shift and drag a piece to rotate it freely through 360°
+- Hold Alt and drag a piece vertically to move it up or down
 - Keep 3D zoom and side-panel scrolling in separate interaction zones
 - Draw a board quickly with Ctrl-click, then Ctrl-click again to finish the line
 - Duplicate with D, rotate with R, flip with Shift+R, nudge with arrow keys,

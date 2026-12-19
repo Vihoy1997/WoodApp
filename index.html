@@ -78,25 +78,6 @@
     h2 { margin: 0 0 .7rem; font-size: 1rem; }
     h3 { margin: 1rem 0 .45rem; font-size: .86rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
     .panel-section { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
-    .palette {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: .55rem;
-    }
-    .primitive {
-      display: grid;
-      place-items: center;
-      min-height: 76px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: white;
-      cursor: grab;
-      text-align: center;
-      user-select: none;
-    }
-    .primitive:hover { border-color: var(--accent); }
-    .primitive .shape { display: block; font-size: 1.65rem; line-height: 1; }
-    .primitive span:last-child { margin-top: .35rem; font-size: .78rem; font-weight: 700; }
     .part-list { display: grid; gap: .4rem; }
     .part-item {
       display: grid;
@@ -156,7 +137,6 @@
       font: inherit;
       font-weight: 700;
     }
-    .drop-active { box-shadow: inset 0 0 0 4px var(--accent-2); }
     .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
     .button-row { display: flex; flex-wrap: wrap; gap: .4rem; }
     .button-row button { flex: 1 1 70px; padding: .45rem .55rem; }
@@ -290,6 +270,7 @@
       <p>Build with 3D primitives, choose materials, and estimate what to buy.</p>
     </div>
     <div class="header-actions">
+      <button id="unitToggle" class="secondary" type="button">Switch to imperial</button>
       <button id="reset" class="secondary" type="button">Reset project</button>
       <button id="save" type="button">Save project</button>
     </div>
@@ -304,13 +285,16 @@
           <select id="creationStock"></select>
         </div>
         <p style="margin-top:-.35rem;color:var(--muted);font-size:.78rem">Select the stock first. Then add a shape or draw a board with Ctrl-click.</p>
-        <h3>Primitive palette</h3>
-        <div class="palette" id="palette">
-          <div class="primitive" draggable="true" data-type="box"><span class="shape">▣</span><span>Board / box</span></div>
-          <div class="primitive" draggable="true" data-type="panel"><span class="shape">▤</span><span>Panel / sheet</span></div>
-          <div class="primitive" draggable="true" data-type="cylinder"><span class="shape">⬭</span><span>Cylinder</span></div>
-          <div class="primitive" draggable="true" data-type="sphere"><span class="shape">●</span><span>Sphere</span></div>
+        <div class="field">
+          <label for="partType">Part shape</label>
+          <select id="partType">
+            <option value="box">Board / box</option>
+            <option value="panel">Panel / sheet</option>
+            <option value="cylinder">Cylinder</option>
+            <option value="sphere">Sphere</option>
+          </select>
         </div>
+        <button id="addSelectedPart" type="button">Add selected part</button>
       </section>
 
       <section class="panel-section">
@@ -336,6 +320,8 @@
         Drag objects to move them. Scroll to zoom. Right-drag to pan.
         <div class="shortcut-list">
           <span><kbd>Ctrl</kbd> + click: draw a line</span>
+          <span><kbd>Shift</kbd> + drag: rotate 360°</span>
+          <span><kbd>Alt</kbd> + drag: move up/down</span>
           <span><kbd>D</kbd>: duplicate</span>
           <span><kbd>R</kbd>: rotate 90°</span>
           <span><kbd>Shift</kbd> + <kbd>R</kbd>: flip</span>
@@ -369,9 +355,9 @@
           </select>
         </div>
         <div class="field-grid">
-          <div class="field"><label for="stockLength">Length (cm)</label><input id="stockLength" type="number" value="800" min=".1" step=".1"></div>
-          <div class="field"><label for="stockWidth">Width (cm)</label><input id="stockWidth" type="number" value="5" min=".1" step=".1"></div>
-          <div class="field"><label for="stockHeight">Height / thickness (cm)</label><input id="stockHeight" type="number" value="10" min=".1" step=".1"></div>
+          <div class="field"><label for="stockLength" data-unit-label="Length">Length (cm)</label><input id="stockLength" type="number" value="800" min=".1" step=".1"></div>
+          <div class="field"><label for="stockWidth" data-unit-label="Width">Width (cm)</label><input id="stockWidth" type="number" value="5" min=".1" step=".1"></div>
+          <div class="field"><label for="stockHeight" data-unit-label="Height / thickness">Height / thickness (cm)</label><input id="stockHeight" type="number" value="10" min=".1" step=".1"></div>
           <div class="field"><label for="stockPrice">Price per stock item</label><input id="stockPrice" type="number" value="10" min="0" step=".01"></div>
         </div>
         <button id="addStock" type="button">Add stock profile</button>
@@ -387,6 +373,7 @@
 
     const STORAGE_KEY = 'woodlab-furniture-builder-v1';
     const $ = id => document.getElementById(id);
+    const CM_TO_IN = 1 / 2.54;
 
     const defaultState = () => ({
       materials: [
@@ -430,6 +417,7 @@
         }
       ],
       parts: [],
+      unitSystem: 'metric',
       selectedStockId: 'pine-2x4'
     });
 
@@ -467,6 +455,7 @@
         material.stocks?.some(stock => stock.id === parsed.selectedStockId)
       );
       if (!stockExists) parsed.selectedStockId = 'pine-2x4';
+      parsed.unitSystem ||= 'metric';
       parsed.parts.forEach(part => {
         part.rotationX ??= 0;
         part.rotationY ??= 0;
@@ -493,6 +482,64 @@
 
     function uid(prefix) {
       return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function isImperial() {
+      return state.unitSystem === 'imperial';
+    }
+
+    function displayLength(value) {
+      return isImperial() ? value * CM_TO_IN : value;
+    }
+
+    function inputToCm(value) {
+      return isImperial() ? value / CM_TO_IN : value;
+    }
+
+    function displayArea(value) {
+      return isImperial() ? value * CM_TO_IN * CM_TO_IN : value;
+    }
+
+    function displayVolume(value) {
+      return isImperial() ? value * CM_TO_IN * CM_TO_IN * CM_TO_IN : value;
+    }
+
+    function currentUnit() {
+      return isImperial() ? 'in' : 'cm';
+    }
+
+    function currentAreaUnit() {
+      return isImperial() ? 'in²' : 'cm²';
+    }
+
+    function currentVolumeUnit() {
+      return isImperial() ? 'in³' : 'cm³';
+    }
+
+    function stockDisplayLabel(stock) {
+      if (stock.kind === 'sheet') {
+        return `${stock.name} · ${formatNumber(displayLength(stock.length))} × ${formatNumber(displayLength(stock.width))} ${currentUnit()}`;
+      }
+      if (stock.kind === 'length') {
+        return `${stock.name} · ${formatNumber(displayLength(stock.length))} ${currentUnit()} long`;
+      }
+      return `${stock.name} · ${formatNumber(displayLength(stock.length))} × ${formatNumber(displayLength(stock.width))} × ${formatNumber(displayLength(stock.height))} ${currentUnit()}`;
+    }
+
+    function syncUnitLabels() {
+      document.querySelectorAll('[data-unit-label]').forEach(label => {
+        label.textContent = `${label.dataset.unitLabel} (${currentUnit()})`;
+      });
+      $('unitToggle').textContent = isImperial() ? 'Switch to metric' : 'Switch to imperial';
+    }
+
+    function convertStockFormUnits(fromImperial, toImperial) {
+      if (fromImperial === toImperial) return;
+      ['stockLength', 'stockWidth', 'stockHeight'].forEach(id => {
+        const input = $(id);
+        const value = Number(input.value) || 0;
+        input.value = toImperial ? value * CM_TO_IN : value / CM_TO_IN;
+      });
     }
 
     function getMaterial(id) {
@@ -576,12 +623,12 @@
     function renderPartList() {
       const list = $('partList');
       if (!state.parts.length) {
-        list.innerHTML = '<div class="empty">No furniture parts yet. Add a primitive from the palette.</div>';
+        list.innerHTML = '<div class="empty">No furniture parts yet. Choose a shape and add it.</div>';
         return;
       }
       list.innerHTML = state.parts.map(part => `
         <div class="part-item ${part.id === selectedId ? 'selected' : ''}" data-id="${part.id}">
-          <div><strong>${escapeHtml(part.name)}</strong><small>${part.type} · ${part.length} × ${part.width} × ${part.height} cm</small></div>
+          <div><strong>${escapeHtml(part.name)}</strong><small>${part.type} · ${formatNumber(displayLength(part.length))} × ${formatNumber(displayLength(part.width))} × ${formatNumber(displayLength(part.height))} ${currentUnit()}</small></div>
           <span class="qty">×${part.qty}</span>
         </div>
       `).join('');
@@ -608,7 +655,7 @@
     function renderCreationStockOptions() {
       const options = state.materials.map(material => {
         const stocks = material.stocks.map(stock =>
-          `<option value="${stock.id}">${escapeHtml(stock.name)}</option>`
+          `<option value="${stock.id}">${escapeHtml(stockDisplayLabel(stock))}</option>`
         ).join('');
         return stocks ? `<optgroup label="${escapeAttr(material.name)}">${stocks}</optgroup>` : '';
       }).join('');
@@ -648,14 +695,14 @@
         </div>
         <div class="field"><label for="partStock">Stock profile</label>
           <select id="partStock" data-field="stockId">
-            ${stocks.map(item => `<option value="${item.id}" ${item.id === part.stockId ? 'selected' : ''}>${escapeHtml(item.name)} · ${item.kind}</option>`).join('')}
+            ${stocks.map(item => `<option value="${item.id}" ${item.id === part.stockId ? 'selected' : ''}>${escapeHtml(stockDisplayLabel(item))}</option>`).join('')}
           </select>
         </div>
-        <h3>Position (cm)</h3>
+        <h3>Position (${currentUnit()})</h3>
         <div class="field-grid">
-          <div class="field"><label for="posX">X</label><input id="posX" data-position="x" type="number" step=".1" value="${part.position.x}"></div>
-          <div class="field"><label for="posY">Y</label><input id="posY" data-position="y" type="number" step=".1" value="${part.position.y}"></div>
-          <div class="field"><label for="posZ">Z</label><input id="posZ" data-position="z" type="number" step=".1" value="${part.position.z}"></div>
+          <div class="field"><label for="posX">X</label><input id="posX" data-position="x" type="number" step=".1" value="${formatInput(displayLength(part.position.x))}"></div>
+          <div class="field"><label for="posY">Y</label><input id="posY" data-position="y" type="number" step=".1" value="${formatInput(displayLength(part.position.y))}"></div>
+          <div class="field"><label for="posZ">Z</label><input id="posZ" data-position="z" type="number" step=".1" value="${formatInput(displayLength(part.position.z))}"></div>
         </div>
         <h3>Turn piece</h3>
         <div class="button-row">
@@ -694,18 +741,18 @@
 
     function dimensionFields(part) {
       if (part.type === 'sphere') {
-        return `<div class="field"><label for="partWidth">Diameter (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>`;
+        return `<div class="field"><label for="partWidth">Diameter (${currentUnit()})</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.width))}"></div>`;
       }
       if (part.type === 'cylinder') {
         return `<div class="field-grid">
-          <div class="field"><label for="partLength">Height (cm)</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${part.length}"></div>
-          <div class="field"><label for="partWidth">Diameter (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>
+          <div class="field"><label for="partLength">Height (${currentUnit()})</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.length))}"></div>
+          <div class="field"><label for="partWidth">Diameter (${currentUnit()})</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.width))}"></div>
         </div>`;
       }
       return `<div class="field-grid">
-        <div class="field"><label for="partLength">Length (cm)</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${part.length}"></div>
-        <div class="field"><label for="partWidth">Width (cm)</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${part.width}"></div>
-        <div class="field"><label for="partHeight">Height / thickness (cm)</label><input id="partHeight" data-field="height" type="number" min=".1" step=".1" value="${part.height}"></div>
+        <div class="field"><label for="partLength">Length (${currentUnit()})</label><input id="partLength" data-field="length" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.length))}"></div>
+        <div class="field"><label for="partWidth">Width (${currentUnit()})</label><input id="partWidth" data-field="width" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.width))}"></div>
+        <div class="field"><label for="partHeight">Height / thickness (${currentUnit()})</label><input id="partHeight" data-field="height" type="number" min=".1" step=".1" value="${formatInput(displayLength(part.height))}"></div>
       </div>`;
     }
 
@@ -716,6 +763,7 @@
       let value = event.target.value;
       if (['qty', 'length', 'width', 'height'].includes(field)) value = Math.max(.1, Number(value) || .1);
       if (field === 'qty') value = Math.max(1, Math.round(value));
+      if (['length', 'width', 'height'].includes(field)) value = inputToCm(value);
       if (field === 'materialId') {
         part.materialId = value;
         const material = getMaterial(value);
@@ -732,7 +780,7 @@
     function updatePartPosition(event) {
       const part = selectedPart();
       if (!part) return;
-      part.position[event.target.dataset.position] = Number(event.target.value) || 0;
+      part.position[event.target.dataset.position] = inputToCm(Number(event.target.value) || 0);
       renderScene();
     }
 
@@ -770,10 +818,19 @@
         const count = capacity > 0 ? Math.ceil(group.required / capacity) : 0;
         const cost = count * group.stock.price;
         totalCost += cost;
-        const unit = group.stock.kind === 'length' ? 'cm' : group.stock.kind === 'sheet' ? 'cm²' : 'cm³';
+        const unit = group.stock.kind === 'length'
+          ? currentUnit()
+          : group.stock.kind === 'sheet'
+            ? currentAreaUnit()
+            : currentVolumeUnit();
+        const displayRequired = group.stock.kind === 'length'
+          ? displayLength(group.required)
+          : group.stock.kind === 'sheet'
+            ? displayArea(group.required)
+            : displayVolume(group.required);
         return `<tr>
           <td><strong>${escapeHtml(group.stock.name)}</strong><br><small>${escapeHtml(group.material.name)}</small></td>
-          <td>${formatNumber(group.required)} ${unit}</td>
+          <td>${formatNumber(displayRequired)} ${unit}</td>
           <td>${count}</td>
           <td>$${formatNumber(cost)}</td>
         </tr>`;
@@ -788,6 +845,13 @@
 
     function formatNumber(value) {
       return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+
+    function formatInput(value) {
+      return Number(value).toLocaleString('en-US', {
+        useGrouping: false,
+        maximumFractionDigits: 2
+      });
     }
 
     function escapeHtml(value) {
@@ -837,12 +901,6 @@
       canvas.addEventListener('pointermove', onPointerMove);
       canvas.addEventListener('pointerup', onPointerUp);
       canvas.addEventListener('pointerleave', onPointerUp);
-      canvas.addEventListener('dragover', event => {
-        event.preventDefault();
-        $('viewport').classList.add('drop-active');
-      });
-      canvas.addEventListener('dragleave', () => $('viewport').classList.remove('drop-active'));
-      canvas.addEventListener('drop', onDrop);
       canvas.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
       document.querySelectorAll('aside').forEach(panel => {
         panel.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
@@ -975,7 +1033,7 @@
       part.rotationY = -Math.atan2(point.z - lineStart.z, point.x - lineStart.x);
       commitPart(part);
       cancelLine();
-      showStatus(`${part.name} created at ${formatNumber(distance)} cm.`);
+      showStatus(`${part.name} created at ${formatNumber(displayLength(distance))} ${currentUnit()}.`);
     }
 
     function onPointerDown(event) {
@@ -993,7 +1051,13 @@
       raycaster.ray.intersectPlane(dragPlane, point);
       dragState = {
         partId,
-        offset: new THREE.Vector3(part.position.x - point.x, 0, part.position.z - point.z)
+        mode: event.shiftKey ? 'rotate' : event.altKey ? 'height' : 'move',
+        offset: new THREE.Vector3(part.position.x - point.x, 0, part.position.z - point.z),
+        startClientY: event.clientY,
+        startHeight: part.position.y,
+        lastAngle: event.shiftKey
+          ? Math.atan2(point.z - part.position.z, point.x - part.position.x)
+          : 0
       };
       controls.enabled = false;
       renderAll();
@@ -1010,6 +1074,24 @@
       if (!raycaster.ray.intersectPlane(dragPlane, point)) return;
       const part = state.parts.find(item => item.id === dragState.partId);
       if (!part) return;
+      if (dragState.mode === 'rotate') {
+        const angle = Math.atan2(point.z - part.position.z, point.x - part.position.x);
+        let delta = angle - dragState.lastAngle;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        part.rotationY = (part.rotationY || 0) + delta;
+        dragState.lastAngle = angle;
+        const object = objects.get(part.id);
+        if (object) object.group.rotation.y = part.rotationY;
+        return;
+      }
+      if (dragState.mode === 'height') {
+        const pixelsPerCm = 2;
+        part.position.y = Math.max(0, dragState.startHeight + (dragState.startClientY - event.clientY) / pixelsPerCm);
+        const object = objects.get(part.id);
+        if (object) object.group.position.y = part.position.y + partBaseHeight(part);
+        return;
+      }
       let x = point.x + dragState.offset.x;
       let z = point.z + dragState.offset.z;
       if (snapEnabled) {
@@ -1025,11 +1107,14 @@
 
     function onPointerUp() {
       if (!dragState) return;
+      const mode = dragState.mode;
       dragState = null;
       controls.enabled = true;
       renderInspector();
       renderPartList();
       renderPurchaseSummary();
+      if (mode === 'rotate') showStatus('Piece rotation updated.');
+      if (mode === 'height') showStatus('Piece height updated.');
     }
 
     function partExtents(part) {
@@ -1080,20 +1165,6 @@
         });
       });
       return { x: bestX, z: bestZ };
-    }
-
-    function onDrop(event) {
-      event.preventDefault();
-      $('viewport').classList.remove('drop-active');
-      const type = event.dataTransfer.getData('text/woodlab-primitive');
-      if (!type) return;
-      pointerFromEvent(event);
-      const point = new THREE.Vector3();
-      if (!raycaster.ray.intersectPlane(dragPlane, point)) {
-        addPart(type);
-        return;
-      }
-      addPart(type, { x: point.x, y: 0, z: point.z });
     }
 
     function duplicateSelected() {
@@ -1231,7 +1302,8 @@
       }
       if (key.startsWith('Arrow')) {
         event.preventDefault();
-        nudgeSelected(key, event.shiftKey ? 10 : 1);
+        const baseStep = isImperial() ? 2.54 : 1;
+        nudgeSelected(key, event.shiftKey ? baseStep * 10 : baseStep);
       }
     }
 
@@ -1241,20 +1313,25 @@
       renderInspector();
       renderPurchaseSummary();
       renderScene();
+      syncUnitLabels();
     }
-
-    $('palette').querySelectorAll('.primitive').forEach(item => {
-      item.addEventListener('click', () => addPart(item.dataset.type));
-      item.addEventListener('dragstart', event => {
-        event.dataTransfer.setData('text/woodlab-primitive', item.dataset.type);
-        event.dataTransfer.effectAllowed = 'copy';
-      });
-    });
 
     $('creationStock').addEventListener('change', event => {
       state.selectedStockId = event.target.value;
       const found = getStock(state.selectedStockId);
       showStatus(`${found?.stock.name || 'Stock'} selected.`);
+    });
+
+    $('addSelectedPart').addEventListener('click', () => {
+      addPart($('partType').value);
+    });
+
+    $('unitToggle').addEventListener('click', () => {
+      const fromImperial = isImperial();
+      state.unitSystem = fromImperial ? 'metric' : 'imperial';
+      convertStockFormUnits(fromImperial, isImperial());
+      renderAll();
+      showStatus(`Switched to ${isImperial() ? 'imperial (inches)' : 'metric (centimetres)'}.`);
     });
 
     window.addEventListener('keydown', handleShortcut);
@@ -1283,9 +1360,9 @@
         return;
       }
       const name = $('stockName').value.trim();
-      const length = Number($('stockLength').value);
-      const width = Number($('stockWidth').value);
-      const height = Number($('stockHeight').value);
+      const length = inputToCm(Number($('stockLength').value));
+      const width = inputToCm(Number($('stockWidth').value));
+      const height = inputToCm(Number($('stockHeight').value));
       const price = Number($('stockPrice').value);
       if (!name || length <= 0 || width <= 0 || height <= 0 || price < 0) {
         showStatus('Complete all stock values with valid numbers.');
@@ -1308,7 +1385,9 @@
     $('save').addEventListener('click', saveState);
     $('reset').addEventListener('click', () => {
       if (!confirm('Reset the project and restore the default material catalog?')) return;
+      const wasImperial = isImperial();
       state = defaultState();
+      if (wasImperial) convertStockFormUnits(true, false);
       selectedId = null;
       localStorage.removeItem(STORAGE_KEY);
       renderAll();
@@ -1316,6 +1395,7 @@
     });
 
     initThree();
+    if (isImperial()) convertStockFormUnits(false, true);
     renderAll();
   </script>
 </body>
