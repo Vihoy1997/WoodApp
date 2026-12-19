@@ -6,11 +6,14 @@ to purchase.
 
 ## Features
 
+- Choose from a material-and-stock dropdown before adding a shape
 - Add board/box, panel/sheet, cylinder, and sphere primitives
 - Drag primitives from the palette into the 3D view
 - Select and drag furniture parts in the 3D scene
+- Draw a board quickly with Ctrl-click, then Ctrl-click again to finish the line
+- Duplicate with D, rotate with R, nudge with arrow keys, and delete with Delete
 - Edit dimensions, quantity, position, material, stock profile, and purchase basis
-- Use built-in Pine, Plywood, Oak, and MDF examples
+- Use built-in Plywood thicknesses, Pine 2x4 and 4x4 stock, Oak, and MDF examples
 - Add custom materials and stock profiles
 - Estimate purchase counts and material cost with simple sums
 - Save projects in browser local storage

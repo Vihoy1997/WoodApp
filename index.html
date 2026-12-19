@@ -133,6 +133,24 @@
       font-size: .78rem;
       pointer-events: none;
     }
+    .shortcut-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .25rem .7rem;
+      margin-top: .45rem;
+      color: var(--muted);
+      font-size: .72rem;
+    }
+    kbd {
+      padding: .08rem .28rem;
+      border: 1px solid #abb8b3;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: white;
+      color: var(--ink);
+      font: inherit;
+      font-weight: 700;
+    }
     .drop-active { box-shadow: inset 0 0 0 4px var(--accent-2); }
     .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
     .field { display: grid; gap: .25rem; margin-bottom: .55rem; }
@@ -261,8 +279,13 @@
   <div class="app">
     <aside>
       <section class="panel-section">
-        <h2>Primitive palette</h2>
-        <p style="margin-top:-.35rem;color:var(--muted);font-size:.78rem">Drag a primitive into the 3D view, or click to add it.</p>
+        <h2>Choose material / stock</h2>
+        <div class="field">
+          <label for="creationStock">Available material and stock</label>
+          <select id="creationStock"></select>
+        </div>
+        <p style="margin-top:-.35rem;color:var(--muted);font-size:.78rem">Select the stock first. Then add a shape or draw a board with Ctrl-click.</p>
+        <h3>Primitive palette</h3>
         <div class="palette" id="palette">
           <div class="primitive" draggable="true" data-type="box"><span class="shape">▣</span><span>Board / box</span></div>
           <div class="primitive" draggable="true" data-type="panel"><span class="shape">▤</span><span>Panel / sheet</span></div>
@@ -290,7 +313,16 @@
 
     <main class="viewport" id="viewport">
       <canvas id="three" aria-label="Interactive 3D furniture preview"></canvas>
-      <div class="viewport-hint">Drag objects to move them. Scroll to zoom. Drag with the right mouse button to pan.</div>
+      <div class="viewport-hint">
+        Drag objects to move them. Scroll to zoom. Right-drag to pan.
+        <div class="shortcut-list">
+          <span><kbd>Ctrl</kbd> + click: draw a line</span>
+          <span><kbd>D</kbd>: duplicate</span>
+          <span><kbd>R</kbd>: rotate 90°</span>
+          <span><kbd>Delete</kbd>: remove</span>
+          <span><kbd>Arrow keys</kbd>: nudge</span>
+        </div>
+      </div>
     </main>
 
     <aside class="right-panel">
@@ -343,7 +375,8 @@
           name: 'Pine',
           color: '#c49a63',
           stocks: [
-            { id: 'pine-2x4', name: 'Pine 2x4 · 8 m', kind: 'length', length: 800, width: 5, height: 10, price: 12 }
+            { id: 'pine-2x4', name: 'Pine 2x4 · 8 m', kind: 'length', length: 800, width: 5, height: 10, price: 12 },
+            { id: 'pine-4x4', name: 'Pine 4x4 · 8 m', kind: 'length', length: 800, width: 10, height: 10, price: 18 }
           ]
         },
         {
@@ -351,7 +384,12 @@
           name: 'Plywood',
           color: '#d2a86f',
           stocks: [
-            { id: 'plywood-sheet', name: 'Plywood sheet · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.8, price: 65 }
+            { id: 'plywood-3', name: 'Plywood 3 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: .3, price: 42 },
+            { id: 'plywood-6', name: 'Plywood 6 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: .6, price: 48 },
+            { id: 'plywood-9', name: 'Plywood 9 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: .9, price: 55 },
+            { id: 'plywood-12', name: 'Plywood 12 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.2, price: 62 },
+            { id: 'plywood-15', name: 'Plywood 15 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.5, price: 68 },
+            { id: 'plywood-sheet', name: 'Plywood 18 mm · 244 x 122 cm', kind: 'sheet', length: 244, width: 122, height: 1.8, price: 75 }
           ]
         },
         {
@@ -371,7 +409,8 @@
           ]
         }
       ],
-      parts: []
+      parts: [],
+      selectedStockId: 'pine-2x4'
     });
 
     let state = loadState();
@@ -384,11 +423,31 @@
         if (!raw) return defaultState();
         const parsed = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.materials) || !Array.isArray(parsed.parts)) throw new Error('Invalid saved project');
-        return parsed;
+        return mergeDefaultCatalog(parsed);
       } catch (error) {
         setTimeout(() => showStatus(`Could not load the saved project: ${error.message}`), 0);
         return defaultState();
       }
+    }
+
+    function mergeDefaultCatalog(parsed) {
+      const defaults = defaultState();
+      defaults.materials.forEach(defaultMaterial => {
+        let material = parsed.materials.find(item => item.id === defaultMaterial.id);
+        if (!material) {
+          parsed.materials.push(defaultMaterial);
+          return;
+        }
+        material.stocks ||= [];
+        defaultMaterial.stocks.forEach(defaultStock => {
+          if (!material.stocks.some(stock => stock.id === defaultStock.id)) material.stocks.push(defaultStock);
+        });
+      });
+      const stockExists = parsed.materials.some(material =>
+        material.stocks?.some(stock => stock.id === parsed.selectedStockId)
+      );
+      if (!stockExists) parsed.selectedStockId = 'pine-2x4';
+      return parsed;
     }
 
     function saveState() {
@@ -427,25 +486,40 @@
       return state.parts.find(part => part.id === selectedId);
     }
 
-    function defaultPart(type) {
-      const material = type === 'panel'
-        ? state.materials.find(item => item.id === 'plywood') || state.materials[0]
-        : state.materials[0];
-      const stock = material?.stocks[0];
+    function defaultPart(type, stockId = state.selectedStockId) {
+      const found = getStock(stockId);
+      const material = found?.material || state.materials[0];
+      const stock = found?.stock || material?.stocks[0];
       const common = {
         id: uid('part'),
         type,
         name: type === 'box' ? 'Board / box' : type === 'panel' ? 'Panel / sheet' : type === 'cylinder' ? 'Cylinder' : 'Sphere',
         qty: 1,
         position: { x: 0, y: 0, z: 0 },
+        rotationY: 0,
         materialId: material?.id || '',
         stockId: stock?.id || '',
-        basis: type === 'panel' ? 'area' : type === 'sphere' ? 'volume' : 'length'
+        basis: stock?.kind === 'sheet' ? 'area' : stock?.kind === 'volume' ? 'volume' : 'length'
       };
-      if (type === 'box') return { ...common, length: 100, width: 10, height: 10 };
-      if (type === 'panel') return { ...common, length: 100, width: 100, height: 1.8 };
-      if (type === 'cylinder') return { ...common, length: 100, width: 10, height: 10 };
-      return { ...common, length: 10, width: 10, height: 10 };
+      if (type === 'box') return {
+        ...common,
+        length: stock?.kind === 'length' ? 100 : stock?.length || 100,
+        width: stock?.width || 10,
+        height: stock?.height || 10
+      };
+      if (type === 'panel') return {
+        ...common,
+        length: stock?.length || 100,
+        width: stock?.width || 100,
+        height: stock?.height || 1.8
+      };
+      if (type === 'cylinder') return {
+        ...common,
+        length: stock?.kind === 'length' ? 100 : stock?.length || 100,
+        width: stock?.width || 10,
+        height: stock?.height || 10
+      };
+      return { ...common, length: 10, width: stock?.width || 10, height: stock?.height || 10 };
     }
 
     function addPart(type, position) {
@@ -455,6 +529,12 @@
       selectedId = part.id;
       renderAll();
       showStatus(`${part.name} added.`);
+    }
+
+    function commitPart(part) {
+      state.parts.push(part);
+      selectedId = part.id;
+      renderAll();
     }
 
     function removeSelected() {
@@ -495,6 +575,21 @@
       `).join('');
       const options = state.materials.map(material => `<option value="${material.id}">${escapeHtml(material.name)}</option>`).join('');
       $('stockMaterial').innerHTML = options;
+      renderCreationStockOptions();
+    }
+
+    function renderCreationStockOptions() {
+      const options = state.materials.map(material => {
+        const stocks = material.stocks.map(stock =>
+          `<option value="${stock.id}">${escapeHtml(stock.name)}</option>`
+        ).join('');
+        return stocks ? `<optgroup label="${escapeAttr(material.name)}">${stocks}</optgroup>` : '';
+      }).join('');
+      $('creationStock').innerHTML = options;
+      if (!state.materials.some(material => material.stocks?.some(stock => stock.id === state.selectedStockId))) {
+        state.selectedStockId = state.materials.flatMap(material => material.stocks || []).find(Boolean)?.id || '';
+      }
+      $('creationStock').value = state.selectedStockId;
     }
 
     function renderInspector() {
@@ -652,7 +747,8 @@
       return escapeHtml(value).replace(/`/g, '&#96;');
     }
 
-    let scene, camera, renderer, controls, raycaster, pointer, dragPlane, dragState;
+    let scene, camera, renderer, controls, raycaster, pointer, dragPlane, dragState, lineStart;
+    let linePreview;
     const objects = new Map();
 
     function initThree() {
@@ -671,6 +767,12 @@
       raycaster = new THREE.Raycaster();
       pointer = new THREE.Vector2();
       dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      linePreview = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: '#c18b32', linewidth: 3 })
+      );
+      linePreview.visible = false;
+      scene.add(linePreview);
       scene.add(new THREE.HemisphereLight(0xffffff, 0x61766f, 2));
       const sun = new THREE.DirectionalLight(0xffffff, 2.5);
       sun.position.set(160, 240, 120);
@@ -740,6 +842,7 @@
         );
         group.add(edge);
         group.position.set(part.position.x, part.position.y + partBaseHeight(part), part.position.z);
+        group.rotation.y = part.rotationY || 0;
         scene.add(group);
         objects.set(part.id, { group, mesh });
       });
@@ -764,7 +867,64 @@
       return raycaster.intersectObjects(meshes, false)[0];
     }
 
+    function groundPoint(event) {
+      pointerFromEvent(event);
+      const point = new THREE.Vector3();
+      return raycaster.ray.intersectPlane(dragPlane, point) ? point : null;
+    }
+
+    function setLinePreview(start, end) {
+      linePreview.geometry.dispose();
+      linePreview.geometry = new THREE.BufferGeometry().setFromPoints([start, end]);
+      linePreview.visible = true;
+    }
+
+    function cancelLine() {
+      lineStart = null;
+      linePreview.visible = false;
+    }
+
+    function handleLineDrawing(event) {
+      const point = groundPoint(event);
+      if (!point) return;
+      if (!lineStart) {
+        lineStart = point;
+        setLinePreview(point, point);
+        showStatus('Line start set. Ctrl-click again to create a board.');
+        return;
+      }
+      const distance = lineStart.distanceTo(point);
+      if (distance < .5) {
+        showStatus('The line is too short.');
+        return;
+      }
+      const found = getStock(state.selectedStockId);
+      if (!found) {
+        showStatus('Choose a stock profile before drawing.');
+        cancelLine();
+        return;
+      }
+      const part = defaultPart('box', found.stock.id);
+      part.name = `${found.stock.name} board`;
+      part.length = distance;
+      part.width = found.stock.width;
+      part.height = found.stock.height;
+      part.position = {
+        x: (lineStart.x + point.x) / 2,
+        y: 0,
+        z: (lineStart.z + point.z) / 2
+      };
+      part.rotationY = -Math.atan2(point.z - lineStart.z, point.x - lineStart.x);
+      commitPart(part);
+      cancelLine();
+      showStatus(`${part.name} created at ${formatNumber(distance)} cm.`);
+    }
+
     function onPointerDown(event) {
+      if (event.ctrlKey && event.button === 0) {
+        handleLineDrawing(event);
+        return;
+      }
       if (event.button !== 0) return;
       const hit = hitObject(event);
       if (!hit) return;
@@ -782,6 +942,10 @@
     }
 
     function onPointerMove(event) {
+      if (lineStart) {
+        const point = groundPoint(event);
+        if (point) setLinePreview(lineStart, point);
+      }
       if (!dragState) return;
       pointerFromEvent(event);
       const point = new THREE.Vector3();
@@ -817,6 +981,75 @@
       addPart(type, { x: point.x, y: 0, z: point.z });
     }
 
+    function duplicateSelected() {
+      const part = selectedPart();
+      if (!part) {
+        showStatus('Select a part to duplicate.');
+        return;
+      }
+      const copy = JSON.parse(JSON.stringify(part));
+      copy.id = uid('part');
+      copy.name = `${part.name} copy`;
+      copy.position = {
+        x: part.position.x + 10,
+        y: part.position.y,
+        z: part.position.z + 10
+      };
+      commitPart(copy);
+      showStatus(`${copy.name} duplicated.`);
+    }
+
+    function rotateSelected() {
+      const part = selectedPart();
+      if (!part) {
+        showStatus('Select a part to rotate.');
+        return;
+      }
+      part.rotationY = ((part.rotationY || 0) + Math.PI / 2) % (Math.PI * 2);
+      renderAll();
+      showStatus(`${part.name} rotated 90°.`);
+    }
+
+    function nudgeSelected(key, step) {
+      const part = selectedPart();
+      if (!part) return;
+      if (key === 'ArrowLeft') part.position.x -= step;
+      if (key === 'ArrowRight') part.position.x += step;
+      if (key === 'ArrowUp') part.position.z -= step;
+      if (key === 'ArrowDown') part.position.z += step;
+      renderAll();
+    }
+
+    function handleShortcut(event) {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
+      const key = event.key;
+      if (key === 'Escape') {
+        cancelLine();
+        showStatus('Line drawing cancelled.');
+        return;
+      }
+      if (key === 'Delete' || key === 'Backspace') {
+        event.preventDefault();
+        removeSelected();
+        return;
+      }
+      if (key.toLowerCase() === 'd') {
+        event.preventDefault();
+        duplicateSelected();
+        return;
+      }
+      if (key.toLowerCase() === 'r') {
+        event.preventDefault();
+        rotateSelected();
+        return;
+      }
+      if (key.startsWith('Arrow')) {
+        event.preventDefault();
+        nudgeSelected(key, event.shiftKey ? 10 : 1);
+      }
+    }
+
     function renderAll() {
       renderPartList();
       renderMaterialList();
@@ -832,6 +1065,14 @@
         event.dataTransfer.effectAllowed = 'copy';
       });
     });
+
+    $('creationStock').addEventListener('change', event => {
+      state.selectedStockId = event.target.value;
+      const found = getStock(state.selectedStockId);
+      showStatus(`${found?.stock.name || 'Stock'} selected.`);
+    });
+
+    window.addEventListener('keydown', handleShortcut);
 
     $('showMaterialForm').addEventListener('click', () => {
       $('materialForm').classList.toggle('hidden');
